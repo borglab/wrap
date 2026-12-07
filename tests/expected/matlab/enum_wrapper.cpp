@@ -92,7 +92,7 @@ void Pet_constructor_1(int nargout, mxArray *out[], int nargin, const mxArray *i
   mexAtExit(&_deleteAllObjects);
   typedef std::shared_ptr<Pet> Shared;
 
-  string& name = *unwrap_shared_ptr< string >(in[0], "ptr_string");
+  string name = unwrap< string >(in[0]);
   Pet::Kind type = unwrap_enum<Pet::Kind>(in[1]);
   Shared *self = new Shared(new Pet(name,type));
   collector_Pet.insert(self);
