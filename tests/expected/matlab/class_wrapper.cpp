@@ -279,7 +279,7 @@ void FunDouble_templatedStaticMethodInt_11(int nargout, mxArray *out[], int narg
 {
   checkArguments("Fun<double>.templatedStaticMethodInt",nargout,nargin,1);
   int m = unwrap< int >(in[0]);
-  out[0] = wrap< double >(Fun<double>::templatedStaticMethod(m));
+  out[0] = wrap< double >(Fun<double>::templatedStaticMethod<int>(m));
 }
 
 void Test_collectorInsertAndMakeBase_12(int nargout, mxArray *out[], int nargin, const mxArray *in[])
