@@ -1540,7 +1540,7 @@ class MatlabWrapper(CheckMixin, FormatMixin):
 
         elif isinstance(method, instantiator.InstantiatedStaticMethod):
             method_name = self._format_static_method(method, '::')
-            method_name += method.original.name
+            method_name += method.to_cpp()
 
         elif isinstance(method, parser.GlobalFunction):
             namespace = self._format_global_function(method, '::')

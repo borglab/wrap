@@ -713,6 +713,26 @@ typedef {template}<double> AnotherLossDouble;
             self.assertNotIn(f'make_shared<{enum}>', cpp)
             self.assertTrue((output / '+demo' / '+nested' / '+Owner' / 'Mode.m').is_file())
 
+    def test_static_method_template_arguments(self):
+        """Static methods keep template arguments that C++ cannot deduce."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / 'factory.i'
+            source.write_text(
+                'namespace demo { class Factory {\n'
+                '  template<Tag = {demo::First, demo::Second}>\n'
+                '  static double With(double value = 0.0);\n'
+                '}; }\n', encoding='UTF-8')
+            MatlabWrapper(module_name='factory').wrap(
+                [str(source)], path=directory)
+
+            cpp = (root / 'factory_wrapper.cpp').read_text(encoding='UTF-8')
+            matlab = (root / '+demo' / 'Factory.m').read_text(encoding='UTF-8')
+            for tag in ('First', 'Second'):
+                self.assertIn(f'With{tag}(varargin)', matlab)
+                self.assertIn(f'demo::Factory::With<demo::{tag}>(value)', cpp)
+                self.assertIn(f'demo::Factory::With<demo::{tag}>(0.0)', cpp)
+
     def test_templates(self):
         """Test interface file with template info."""
         file = osp.join(self.INTERFACE_DIR, 'templates.i')
