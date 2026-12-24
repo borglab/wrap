@@ -584,6 +584,22 @@ class TestWrap(unittest.TestCase):
         self.assertIn('attempted wrap of invalid type', header_content)
         self.assertIn('attempted unwrap of invalid type', header_content)
 
+    def test_qualified_string_reference(self):
+        """A std::string reference is unwrapped from a MATLAB char array."""
+        interface = 'void setSolver(const std::string& solver);'
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / 'strings.i'
+            source.write_text(interface, encoding='UTF-8')
+            MatlabWrapper(module_name='strings').wrap([str(source)],
+                                                      path=directory)
+            matlab = (Path(directory) / 'setSolver.m').read_text(
+                encoding='UTF-8')
+            cpp = (Path(directory) / 'strings_wrapper.cpp').read_text(
+                encoding='UTF-8')
+
+        self.assertIn("isa(varargin{1},'char')", matlab)
+        self.assertIn('std::string solver = unwrap< std::string >(in[0]);', cpp)
+
     def test_enum(self):
         """Test interface file with only enum info."""
         file = osp.join(self.INTERFACE_DIR, 'enum.i')

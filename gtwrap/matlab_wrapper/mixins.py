@@ -19,6 +19,7 @@ class CheckMixin:
         "unsigned char",
         "size_t",
         "uint64_t",
+        "string",
         "Key",  # This is an alias for a uint64_t
     )
     # Ignore the namespace for these datatypes
@@ -53,8 +54,7 @@ class CheckMixin:
         return (arg_type.typename.name not in self.not_ptr_type
                 and arg_type.typename.name not in self.ignore_namespace
                 and not self.is_fixed_size_eigen_value(arg_type)
-                and not self.is_matrix_view(arg_type)
-                and arg_type.typename.name != 'string')
+                and not self.is_matrix_view(arg_type))
 
     def is_shared_ptr(self, arg_type: parser.Type):
         """
