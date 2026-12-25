@@ -434,6 +434,14 @@ class XMLDocParser:
         )
         return documenting_index
 
+    @classmethod
+    def _text(cls, element: ET.Element) -> str:
+        """Get the text of an element and its children, with all spaces."""
+        if element.tag == 'sp':  # A space in a code block
+            return ' '
+        return (element.text or '') + ''.join(
+            cls._text(child) + (child.tail or '') for child in element)
+
     def get_formatted_docstring(self, member_def: 'ET.Element',
                                 ignored_params: list):
         """Gets the formatted docstring for the supplied XML element representing a member definition.
@@ -458,10 +466,9 @@ class XMLDocParser:
 
         # Add the brief description first, if it exists and has content.
         if brief_description is not None:
-            brief_text = "".join(t.strip()
-                                 for para in brief_description.findall("para")
-                                 for t in para.itertext()
-                                 if t.strip()).strip()
+            brief_text = "".join(
+                self._text(para)
+                for para in brief_description.findall("para")).strip()
             if brief_text:
                 docstring += brief_text
                 has_content = True
@@ -478,8 +485,7 @@ class XMLDocParser:
                         ".//parameterlist") and not element.findall(
                             ".//simplesect[@kind='return']"
                         ):  # Check simplesect kind
-                    para_text = "".join(t for t in element.itertext()
-                                        if t.strip()).strip()
+                    para_text = self._text(element).strip()
                     if para_text:
                         detailed_content += para_text + " "
                         has_detailed_para = True
@@ -510,8 +516,7 @@ class XMLDocParser:
                     name = name_elem.text.strip(
                     ) if name_elem is not None and name_elem.text else f'[Param {i+1}]'
                     # Handle potentially complex descriptions (multiple paras, refs, etc.)
-                    desc = "".join(t for t in desc_elem.itertext() if t.strip(
-                    )).strip(
+                    desc = self._text(desc_elem).strip(
                     ) if desc_elem is not None else 'No description provided'
 
                     if name not in ignored_params:
@@ -540,8 +545,7 @@ class XMLDocParser:
                 return_para = return_sect.find(
                     ".//para")  # Use .// just in case it's nested further
                 if return_para is not None:
-                    return_text = "".join(t for t in return_para.itertext()
-                                          if t.strip()).strip()
+                    return_text = self._text(return_para).strip()
                     if return_text:
                         return_doc = f"Returns: {return_text}"
                         self.print_if_verbose(f"    Return: {return_text}")

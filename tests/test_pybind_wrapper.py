@@ -16,12 +16,14 @@ import sys
 import sysconfig
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 
 sys.path.append(osp.dirname(osp.dirname(osp.abspath(__file__))))
 sys.path.append(
     osp.normpath(osp.abspath(osp.join(__file__, '../../../build/wrap'))))
 
 from gtwrap.pybind_wrapper import PybindWrapper
+from gtwrap.xml_parser.xml_parser import XMLDocParser
 
 sys.path.append(osp.dirname(osp.dirname(osp.abspath(__file__))))
 
@@ -628,6 +630,28 @@ namespace py = pybind11;
 
         self.assertEqual(content.count('"Get a value."'), 6)
         self.assertNotIn('Not a template.', content)
+
+    def test_docstring_keeps_spaces(self):
+        """Code and links in the documentation keep the spaces around them."""
+        text = ('the <ref>Key</ref> <computeroutput>j</computeroutput> in '
+                '<highlight>int<sp/>j;</highlight> here')
+        member = ET.fromstring(
+            '<memberdef>'
+            f'<briefdescription><para>Brief: {text} </para></briefdescription>'
+            f'<detaileddescription><para>Details: {text}</para><para>'
+            '<parameterlist kind="param"><parameteritem>'
+            '<parameternamelist><parametername>j</parametername>'
+            '</parameternamelist><parameterdescription>'
+            f'<para>{text}</para></parameterdescription></parameteritem>'
+            f'</parameterlist><simplesect kind="return"><para>{text}</para>'
+            '</simplesect></para></detaileddescription></memberdef>')
+
+        self.assertEqual(
+            XMLDocParser().get_formatted_docstring(member, []),
+            'Brief: the Key j in int j; here\n\n'
+            'Details: the Key j in int j; here\n\n'
+            'Args:\nj: the Key j in int j; here\n\n'
+            'Returns: the Key j in int j; here')
 
     def test_const_ref_return_policy(self):
         """Test that methods returning const T& emit reference_internal policy.
