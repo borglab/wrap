@@ -631,6 +631,38 @@ namespace py = pybind11;
         self.assertEqual(content.count('"Get a value."'), 6)
         self.assertNotIn('Not a template.', content)
 
+    def test_ambiguous_template_docstrings(self):
+        """Only the double overload is wrapped, but the int overload comes first."""
+        index = ('<doxygenindex><compound refid="Box" kind="class">'
+                 '<name>Box</name></compound></doxygenindex>')
+        with tempfile.TemporaryDirectory() as folder:
+            with open(osp.join(folder, 'index.xml'), 'w') as f:
+                f.write(index)
+            for class_template, method_template in [
+                    ('template <T = {int}> ', ''),
+                    ('', 'template <S = {double}> ')]:
+                with self.subTest(cls=class_template, method=method_template):
+                    template = '<templateparamlist/>' if method_template else ''
+                    members = ''.join(
+                        f'<memberdef kind="function">{template}<name>at</name>'
+                        f'<param><type>{t}</type><declname>key</declname></param>'
+                        f'<briefdescription><para>Read {t}.</para></briefdescription>'
+                        '<location/></memberdef>' for t in ('int', 'double'))
+                    with open(osp.join(folder, 'Box.xml'), 'w') as f:
+                        f.write('<doxygen><compounddef><sectiondef kind="public-func">'
+                                + members + '</sectiondef></compounddef></doxygen>')
+                    wrapper = PybindWrapper(
+                        module_name='docstring_py',
+                        top_module_namespaces=[''],
+                        module_template=self.MINIMAL_MODULE_TEMPLATE,
+                        xml_source=folder)
+                    content = wrapper.wrap_file(
+                        class_template + 'class Box { ' + method_template +
+                        'double at(double key) const; };',
+                        module_name='docstring_py')
+                    self.assertIn('py_arg<double>("key"), "")', content)
+                    self.assertNotIn('Read int.', content)
+
     def test_docstring_keeps_spaces(self):
         """Code and links in the documentation keep the spaces around them."""
         text = ('the <ref>Key</ref> <computeroutput>j</computeroutput> in '

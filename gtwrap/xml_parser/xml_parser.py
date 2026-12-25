@@ -44,10 +44,6 @@ class XMLDocParser:
             class_index = index_root.find(
                 f".//compound[@kind='struct'][name='{cpp_class}']")
 
-        name = self._without_template_args(cpp_class)
-        if class_index is None and name != cpp_class:
-            return self._get_class_xml_path(xml_folder, name)
-
         if class_index is None:
             self.print_if_verbose(
                 f"Class or Struct '{cpp_class}' not found in index file {xml_index_file}."
@@ -103,8 +99,18 @@ class XMLDocParser:
         self.print_if_verbose(
             f"--- Attempting to extract docs for {cpp_class}.{cpp_method} ---")
 
-        # Find the XML file for the current class
+        template_lookup = self._without_template_args(cpp_method) != cpp_method
+        return self._extract_docstring(xml_folder, cpp_class, cpp_method,
+                                       method_args_names, template_lookup)
+
+    def _extract_docstring(self, xml_folder, cpp_class, cpp_method,
+                           method_args_names, template_lookup):
         xml_class_file = self._get_class_xml_path(xml_folder, cpp_class)
+        if not xml_class_file:
+            name = self._without_template_args(cpp_class)
+            if name != cpp_class:
+                xml_class_file = self._get_class_xml_path(xml_folder, name)
+                template_lookup = True
         if not xml_class_file:
             self.print_if_verbose(
                 f"Could not find XML file for class {cpp_class}.")
@@ -127,6 +133,11 @@ class XMLDocParser:
         member_defs, ignored_params = self.filter_member_defs(
             maybe_member_defs, method_args_names, cpp_class,
             cpp_method)  # Pass class/method for verbose printing
+
+        # A wrapper can expose just one overload. After dropping template
+        # arguments, XML order cannot tell us which overload was wrapped.
+        if template_lookup and len(member_defs) > 1:
+            return ""
 
         # If we found matching definitions in *this* class
         if member_defs:
@@ -198,10 +209,9 @@ class XMLDocParser:
 
             # Recursive call for the parent class
             # Reset memory for the parent context? No, memory should track specific overloads globally.
-            parent_docstring = self.extract_docstring(xml_folder,
-                                                      parent_class_name,
-                                                      cpp_method,
-                                                      method_args_names)
+            parent_docstring = self._extract_docstring(
+                xml_folder, parent_class_name, cpp_method, method_args_names,
+                template_lookup)
 
             if parent_docstring:
                 self.print_if_verbose(
