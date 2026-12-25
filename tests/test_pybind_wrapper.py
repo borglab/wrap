@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import sysconfig
+import tempfile
 import unittest
 
 sys.path.append(osp.dirname(osp.dirname(osp.abspath(__file__))))
@@ -588,6 +589,45 @@ namespace py = pybind11;
                       'py::return_value_policy::reference_internal, '
                       'gtwrap::internal::py_arg<int>("value") = 1, '
                       '"An adapter.")', content)
+
+    def test_templated_docstrings(self):
+        """Templated classes and methods get the docs of their C++ templates."""
+
+        def member(docs, template=''):
+            return (f'<memberdef kind="function">{template}<name>at</name>'
+                    '<param><declname>key</declname></param>'
+                    f'<briefdescription><para>{docs}</para></briefdescription>'
+                    '<location/></memberdef>')
+
+        # Doxygen lists `Box<int>::at<A>` as `at` in `Box`.
+        xml = {
+            'index.xml':
+            '<doxygenindex><compound refid="Box" kind="class"><name>Box</name>'
+            '</compound></doxygenindex>',
+            'Box.xml':
+            '<doxygen><compounddef><sectiondef kind="public-func">' +
+            member('Not a template.') +
+            member('Get a value.', '<templateparamlist/>') +
+            '</sectiondef></compounddef></doxygen>',
+        }
+        with tempfile.TemporaryDirectory() as xml_folder:
+            for file, text in xml.items():
+                with open(osp.join(xml_folder, file), 'w',
+                          encoding='UTF-8') as f:
+                    f.write(text)
+            wrapper = PybindWrapper(
+                module_name='docstring_py',
+                top_module_namespaces=[''],
+                module_template=self.MINIMAL_MODULE_TEMPLATE,
+                xml_source=xml_folder)
+            content = wrapper.wrap_file(
+                'template <T = {int, double}> class Box {'
+                '  template <S = {A, B, C}> S at(int key) const;'
+                '};',
+                module_name='docstring_py')
+
+        self.assertEqual(content.count('"Get a value."'), 6)
+        self.assertNotIn('Not a template.', content)
 
     def test_const_ref_return_policy(self):
         """Test that methods returning const T& emit reference_internal policy.

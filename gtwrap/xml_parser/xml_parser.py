@@ -19,6 +19,11 @@ class XMLDocParser:
         # Cache parsed XML trees to avoid re-parsing during recursive calls
         self._parsed_xml_cache = {}
 
+    @staticmethod
+    def _without_template_args(name: str) -> str:
+        """Doxygen lists a template by its name alone, e.g. `at<Pose3>` as `at`."""
+        return name.partition('<')[0] if name.endswith('>') else name
+
     def _get_class_xml_path(self, xml_folder: str,
                             cpp_class: str) -> Path | None:
         """Finds the XML file path for a given class name using the index."""
@@ -38,6 +43,10 @@ class XMLDocParser:
             # Also check for structs
             class_index = index_root.find(
                 f".//compound[@kind='struct'][name='{cpp_class}']")
+
+        name = self._without_template_args(cpp_class)
+        if class_index is None and name != cpp_class:
+            return self._get_class_xml_path(xml_folder, name)
 
         if class_index is None:
             self.print_if_verbose(
@@ -217,21 +226,29 @@ class XMLDocParser:
     def get_member_defs_from_root(self, class_root: ET.Element,
                                   cpp_method: str) -> list[ET.Element]:
         """Finds member definitions for a method name within a given class XML root."""
-        # Find the member(s) in cpp_class with name == cpp_method
+        # Find the member(s) in cpp_class with the name of cpp_method
         # Search within <sectiondef> elements which contain function definitions
+        name = self._without_template_args(cpp_method)
         member_defs = class_root.findall(
-            f"compounddef/sectiondef[@kind='public-func']/memberdef[@kind='function'][name='{cpp_method}']"
+            f"compounddef/sectiondef[@kind='public-func']/memberdef[@kind='function'][name='{name}']"
         )
         member_defs.extend(
             class_root.findall(
-                f"compounddef/sectiondef[@kind='public-static-func']/memberdef[@kind='function'][name='{cpp_method}']"
+                f"compounddef/sectiondef[@kind='public-static-func']/memberdef[@kind='function'][name='{name}']"
             ))
         # Add other kinds if necessary (e.g., protected-func, user-defined sections containing functions)
         member_defs.extend(
             class_root.findall(
-                f"compounddef/sectiondef[@kind='user-defined']/memberdef[@kind='function'][name='{cpp_method}']"
+                f"compounddef/sectiondef[@kind='user-defined']/memberdef[@kind='function'][name='{name}']"
             ))
         # Search for typedefs too, if methods might be hidden behind them. Unlikely for funcs.
+
+        # Template arguments can only select a template, not another overload.
+        if name != cpp_method:
+            member_defs = [
+                member_def for member_def in member_defs
+                if member_def.find('templateparamlist') is not None
+            ]
 
         return member_defs
 
