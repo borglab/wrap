@@ -292,6 +292,9 @@ void bind_variable(pybind11::module_& module, const char* name,
             function_call = f"return std::find(self->begin(), self->end(), {method.args.args_list[0].name}) != self->end();"
         elif method.name == 'iter':
             function_call = "return py::make_iterator(self->begin(), self->end());"
+            # The iterator points into the container. Without this, the container
+            # in `for key in graph.keys()` is gone when the loop starts.
+            py_args_names += ', py::keep_alive<0, 1>()'
 
         ret = ('{prefix}.def("__{py_method}__",'
                '[]({self}{opt_comma}{args_signature_with_names}){{'
