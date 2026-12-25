@@ -61,6 +61,8 @@ void gtwrap_bind_pybind_lambda_adapters_py(py::module_ &m_) {
         .def("templatedDouble",[](adapters::Adapter<int>* self, double value){return self->templated<double>(value);}, gtwrap::internal::py_arg<double>("value"))
         .def("lambda_",[](adapters::Adapter<int>* self, const string& value) -> const auto&{return self->lambda(value);}, py::return_value_policy::reference_internal, gtwrap::internal::py_arg<const string&>("value") = "fallback")
         .def("view",[](adapters::Adapter<int>* self) -> int{return self->view();})
+        .def("grid",[](adapters::Adapter<int>* self) -> std::vector<std::vector<int>>{return self->grid();})
+        .def("copies",[](adapters::Adapter<int>* self) -> std::vector<adapters::Adapter<int>>{return self->copies();})
         .def_static("exactStatic",static_cast<int (*)(int)>(&adapters::Adapter<int>::exactStatic), gtwrap::internal::py_arg<int>("value"))
         .def_static("staticOmitted",[](int value) -> int{return adapters::Adapter<int>::staticOmitted(value);}, gtwrap::internal::py_arg<int>("value"));
 

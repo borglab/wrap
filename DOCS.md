@@ -188,7 +188,8 @@ The python wrapper supports keyword arguments for functions/methods. Hence, the 
       concrete wrapper class, but applies only to the annotated typedef.
     - Templates can also be defined for constructors, methods, properties and static methods.
     - In the class definition, appearances of the template argument(s) will be replaced with their
-      instantiated types, e.g. `void setValue(const T& value);`.
+      instantiated types, e.g. `void setValue(const T& value);`. This also applies inside other
+      types, e.g. `std::vector<std::vector<T>>`.
     - Values scoped within templates are supported. E.g. one can use the form `T::Value` where T is a template, as an argument to a method.
     - To refer to the instantiation of the template class itself, use `This`, i.e. `static This Create();`.
     - To create new instantiations in other modules, you must copy-and-paste the whole class definition

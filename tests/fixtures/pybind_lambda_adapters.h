@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <string>
+#include <vector>
 
 namespace adapters {
 
@@ -46,6 +47,8 @@ class Adapter : public BaseAdapter {
 
   const T& at(std::size_t) const { return value_; }
   View<T> view() const { return View<T>{&value_}; }
+  std::vector<std::vector<T>> grid() const { return {{value_}}; }
+  std::vector<Adapter> copies() const { return {*this}; }
   const T& front() const { return value_; }
 
   int alias(Index index) const { return static_cast<int>(index); }

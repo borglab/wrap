@@ -48,6 +48,12 @@ class Adapter: adapters::BaseAdapter {
 
   @pybind_lambda
   T view() const;
+
+  @pybind_lambda
+  std::vector<std::vector<T>> grid() const;
+
+  @pybind_lambda
+  std::vector<This> copies() const;
 };
 
 int exactGlobal(int value);
