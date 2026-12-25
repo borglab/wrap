@@ -4,6 +4,8 @@
 
 The python wrapper supports keyword arguments for functions/methods. Hence, the argument names matter. An implementation restriction is that in overloaded methods or functions, arguments of different types *have* to have different names.
 
+A name that is a Python keyword gets an underscore in Python, e.g. `lambda_` or `None_`. This applies to functions, methods, arguments, properties and enum values.
+
 ### Requirements
 
 - Classes must start with an uppercase letter.

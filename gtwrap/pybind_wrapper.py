@@ -12,6 +12,7 @@ Author: Duy Nguyen Ta, Fan Jiang, Matthew Sklar, Varun Agrawal, and Frank Dellae
 
 # pylint: disable=too-many-arguments, too-many-instance-attributes, no-self-use, no-else-return, too-many-arguments, unused-format-string-argument, line-too-long, consider-using-f-string
 
+import keyword
 import re
 from pathlib import Path
 from typing import List
@@ -90,13 +91,7 @@ void bind_variable(pybind11::module_& module, const char* name,
         self.ignore_classes = ignore_classes
         self._serializing_classes = []
         self.module_template = module_template
-        self.python_keywords = [
-            'lambda', 'False', 'def', 'if', 'raise', 'None', 'del', 'import',
-            'return', 'True', 'elif', 'in', 'try', 'and', 'else', 'is',
-            'while', 'as', 'except', 'lambda', 'with', 'assert', 'finally',
-            'nonlocal', 'yield', 'break', 'for', 'not', 'class', 'from', 'or',
-            'continue', 'global', 'pass'
-        ]
+        self.python_keywords = keyword.kwlist
         self.xml_source = xml_source
         self.xml_parser = XMLDocParser()
 
@@ -109,6 +104,10 @@ void bind_variable(pybind11::module_& module, const char* name,
         self._ipython_special_methods = [
             "svg", "png", "jpeg", "html", "javascript", "markdown", "latex"
         ]
+
+    def _python_name(self, name):
+        """Add an underscore to a name that Python code couldn't write."""
+        return name + "_" if name in self.python_keywords else name
 
     def _py_args_names(self, args):
         """Set the argument names in Pybind11 format."""
@@ -123,7 +122,7 @@ void bind_variable(pybind11::module_& module, const char* name,
                 argument = (
                     'gtwrap::internal::py_arg<{ctype}>("{name}"){default}'
                 ).format(ctype=arg.ctype.to_cpp(),
-                         name=arg.name,
+                         name=self._python_name(arg.name),
                          default='{0}'.format(default))
                 py_args.append(argument)
             return ", " + ", ".join(py_args)
@@ -350,8 +349,7 @@ void bind_variable(pybind11::module_& module, const char* name,
             py_method = f"_repr_{self._ipython_special_methods[idx]}_"
 
         # Add underscore to disambiguate if the method name matches a python keyword
-        if py_method in self.python_keywords:
-            py_method = py_method + "_"
+        py_method = self._python_name(py_method)
 
         is_method = isinstance(
             method, (parser.Method, instantiator.InstantiatedMethod))
@@ -511,12 +509,13 @@ void bind_variable(pybind11::module_& module, const char* name,
         """Wrap all the properties in the `cpp_class`."""
         res = ""
         for prop in properties:
-            res += ('{prefix}.def_{property}("{property_name}", '
+            res += ('{prefix}.def_{property}("{python_name}", '
                     '&{cpp_class}::{property_name})'.format(
                         prefix=prefix,
                         property="readonly"
                         if prop.ctype.is_const else "readwrite",
                         cpp_class=cpp_class,
+                        python_name=self._python_name(prop.name),
                         property_name=prop.name,
                     ))
         return res
@@ -559,8 +558,11 @@ void bind_variable(pybind11::module_& module, const char* name,
         res = '{prefix}py::enum_<{cpp_class}>({module}, "{enum.name}", py::arithmetic())'.format(
             prefix=prefix, module=module, enum=enum, cpp_class=cpp_class)
         for enumerator in enum.enumerators:
-            res += '\n{prefix}    .value("{enumerator.name}", {cpp_class}::{enumerator.name})'.format(
-                prefix=prefix, enumerator=enumerator, cpp_class=cpp_class)
+            res += '\n{prefix}    .value("{python_name}", {cpp_class}::{enumerator.name})'.format(
+                prefix=prefix,
+                python_name=self._python_name(enumerator.name),
+                enumerator=enumerator,
+                cpp_class=cpp_class)
         res += ";\n\n"
         return res
 

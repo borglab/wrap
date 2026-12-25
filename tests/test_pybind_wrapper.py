@@ -273,6 +273,25 @@ namespace py = pybind11;
 
         self.compare_and_diff('enum_pybind.cpp', output)
 
+    def test_python_keywords(self):
+        """Python code can't write a keyword as a name, so it gets an underscore."""
+        wrapper = PybindWrapper(module_name='keywords_py',
+                                top_module_namespaces=[''],
+                                module_template=self.MINIMAL_MODULE_TEMPLATE)
+        content = wrapper.wrap_file(
+            'enum Reduction { None, LLL };'
+            'class Params {'
+            '  Params(double lambda, bool async = false);'
+            '  Reduction from;'
+            '};',
+            module_name='keywords_py')
+
+        self.assertIn('.value("None_", Reduction::None)', content)
+        self.assertIn('.value("LLL", Reduction::LLL)', content)
+        self.assertIn('py_arg<double>("lambda_")', content)
+        self.assertIn('py_arg<bool>("async_") = false', content)
+        self.assertIn('.def_readwrite("from_", &Params::from)', content)
+
     def test_argument_policy_hook(self):
         """Test that typed args are emitted through the overridable policy hook."""
         source = osp.join(self.INTERFACE_DIR, 'arg_policies.i')
