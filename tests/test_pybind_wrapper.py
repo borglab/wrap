@@ -14,13 +14,16 @@ import shutil
 import subprocess
 import sys
 import sysconfig
+import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 
 sys.path.append(osp.dirname(osp.dirname(osp.abspath(__file__))))
 sys.path.append(
     osp.normpath(osp.abspath(osp.join(__file__, '../../../build/wrap'))))
 
 from gtwrap.pybind_wrapper import PybindWrapper
+from gtwrap.xml_parser.xml_parser import XMLDocParser
 
 sys.path.append(osp.dirname(osp.dirname(osp.abspath(__file__))))
 
@@ -634,6 +637,115 @@ namespace py = pybind11;
                       'py::return_value_policy::reference_internal, '
                       'gtwrap::internal::py_arg<int>("value") = 1, '
                       '"An adapter.")', content)
+
+    def test_templated_docstrings(self):
+        """Templated classes and methods get the docs of their C++ templates."""
+
+        def member(docs, template=''):
+            return (f'<memberdef kind="function">{template}<name>at</name>'
+                    '<param><declname>key</declname></param>'
+                    f'<briefdescription><para>{docs}</para></briefdescription>'
+                    '<location/></memberdef>')
+
+        # Doxygen lists `Box<int>::at<A>` as `at` in `Box`.
+        xml = {
+            'index.xml':
+            '<doxygenindex><compound refid="Box" kind="class"><name>Box</name>'
+            '</compound></doxygenindex>',
+            'Box.xml':
+            '<doxygen><compounddef><sectiondef kind="public-func">' +
+            member('Not a template.') +
+            member('Get a value.', '<templateparamlist/>') +
+            '</sectiondef></compounddef></doxygen>',
+        }
+        with tempfile.TemporaryDirectory() as xml_folder:
+            for file, text in xml.items():
+                with open(osp.join(xml_folder, file), 'w',
+                          encoding='UTF-8') as f:
+                    f.write(text)
+            wrapper = PybindWrapper(
+                module_name='docstring_py',
+                top_module_namespaces=[''],
+                module_template=self.MINIMAL_MODULE_TEMPLATE,
+                xml_source=xml_folder)
+            content = wrapper.wrap_file(
+                'template <T = {int, double}> class Box {'
+                '  template <S = {A, B, C}> S at(int key) const;'
+                '};',
+                module_name='docstring_py')
+
+        self.assertEqual(content.count('"Get a value."'), 6)
+        self.assertNotIn('Not a template.', content)
+
+    def test_ambiguous_template_docstrings(self):
+        """Only the double overload is wrapped, but the int overload comes first."""
+        index = ('<doxygenindex><compound refid="Box" kind="class">'
+                 '<name>Box</name></compound></doxygenindex>')
+        with tempfile.TemporaryDirectory() as folder:
+            with open(osp.join(folder, 'index.xml'), 'w') as f:
+                f.write(index)
+            for class_template, method_template in [
+                    ('template <T = {int}> ', ''),
+                    ('', 'template <S = {double}> ')]:
+                with self.subTest(cls=class_template, method=method_template):
+                    template = '<templateparamlist/>' if method_template else ''
+                    members = ''.join(
+                        f'<memberdef kind="function">{template}<name>at</name>'
+                        f'<param><type>{t}</type><declname>key</declname></param>'
+                        f'<briefdescription><para>Read {t}.</para></briefdescription>'
+                        '<location/></memberdef>' for t in ('int', 'double'))
+                    with open(osp.join(folder, 'Box.xml'), 'w') as f:
+                        f.write('<doxygen><compounddef><sectiondef kind="public-func">'
+                                + members + '</sectiondef></compounddef></doxygen>')
+                    wrapper = PybindWrapper(
+                        module_name='docstring_py',
+                        top_module_namespaces=[''],
+                        module_template=self.MINIMAL_MODULE_TEMPLATE,
+                        xml_source=folder)
+                    content = wrapper.wrap_file(
+                        class_template + 'class Box { ' + method_template +
+                        'double at(double key) const; };',
+                        module_name='docstring_py')
+                    self.assertIn('py_arg<double>("key"), "")', content)
+                    self.assertNotIn('Read int.', content)
+
+    def test_docstring_keeps_spaces(self):
+        """Code and links in the documentation keep the spaces around them."""
+        text = ('the <ref>Key</ref> <computeroutput>j</computeroutput> in '
+                '<highlight>int<sp/>j;</highlight> here')
+        member = ET.fromstring(
+            '<memberdef>'
+            f'<briefdescription><para>Brief: {text} </para></briefdescription>'
+            f'<detaileddescription><para>Details: {text}</para><para>'
+            '<parameterlist kind="param"><parameteritem>'
+            '<parameternamelist><parametername>j</parametername>'
+            '</parameternamelist><parameterdescription>'
+            f'<para>{text}</para></parameterdescription></parameteritem>'
+            f'</parameterlist><simplesect kind="return"><para>{text}</para>'
+            '</simplesect></para></detaileddescription></memberdef>')
+
+        self.assertEqual(
+            XMLDocParser().get_formatted_docstring(member, []),
+            'Brief: the Key j in int j; here\n\n'
+            'Details: the Key j in int j; here\n\n'
+            'Args:\nj: the Key j in int j; here\n\n'
+            'Returns: the Key j in int j; here')
+
+    def test_docstring_keeps_description(self):
+        """Doxygen puts parameters in the paragraph of the text before them."""
+        member = ET.fromstring(
+            '<memberdef><detaileddescription><para>Get a value. '
+            '<parameterlist kind="param"><parameteritem>'
+            '<parameternamelist><parametername>j</parametername>'
+            '</parameternamelist><parameterdescription><para>The key.</para>'
+            '</parameterdescription></parameteritem></parameterlist>'
+            '<simplesect kind="return"><para>The value.</para></simplesect>'
+            '</para></detaileddescription></memberdef>')
+
+        self.assertEqual(
+            XMLDocParser().get_formatted_docstring(member, []),
+            'Get a value.\n\nArgs:\nj: The key.\n\n'
+            'Returns: The value.')
 
     def test_const_ref_return_policy(self):
         """Test that methods returning const T& emit reference_internal policy.
