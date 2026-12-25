@@ -306,7 +306,7 @@ forwarding-lambda path, for example:
 
 ```cpp
 .def("lookup",
-     [](Example* self, int index) -> int {
+     [](Example* self, int index) {
        return self->lookup(index);
      },
      py::arg("index"))
@@ -317,7 +317,10 @@ not whatever the C++ callable returns. Declare an owning type such as
 `gtsam::Matrix` when the C++ callable returns a non-owning view such as an
 Eigen block: pybind11 exposes a view returned by value without keeping its
 owner alive, so the array would dangle once a temporary owner is destroyed.
-Adapters that return `const T&` keep using `reference_internal`.
+
+The C++ return type is kept for built-in types such as `char` and `double`, and
+for types with a reference in them, such as `pair<int, const T&>`. Instance
+methods that return `const T&` keep using `reference_internal`.
 
 The annotation is useful when the interface intentionally:
 

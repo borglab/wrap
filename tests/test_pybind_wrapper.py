@@ -538,7 +538,7 @@ namespace py = pybind11;
         # Adapters return the declared type, not whatever the C++ callable
         # returns, so a non-owning view is converted to an owned value.
         for name, declared in (
-            ('view', 'int'),
+            ('view', 'string'),
             ('grid', 'std::vector<std::vector<int>>'),
             ('copies', 'std::vector<adapters::Adapter<int>>'),
         ):
@@ -546,8 +546,21 @@ namespace py = pybind11;
                 f'.def("{name}",[](adapters::Adapter<int>* self) -> {declared}'
                 f'{{return self->{name}();}})', content)
         self.assertIn(
-            'm_adapters.def("globalOmitted",[](int value) -> int'
-            '{return adapters::globalOmitted(value);}', content)
+            'm_adapters.def("globalPair",[]() -> std::pair<int,string>'
+            '{return adapters::globalPair();})', content)
+
+        # The C++ return type stays for built-in types, where a conversion could
+        # change the type in Python, and for types with a reference in them,
+        # which could be left without the object that they refer to.
+        for name in ('letter', 'referenceFirst', 'referenceSecond'):
+            self.assertIn(
+                f'.def("{name}",[](adapters::Adapter<int>* self)'
+                f'{{return self->{name}();}}', content)
+        for name in ('globalReferenceFirst', 'globalReferenceSecond',
+                     'globalReferenceInTuple'):
+            self.assertIn(
+                f'm_adapters.def("{name}",[]()'
+                f'{{return adapters::{name}();}})', content)
 
         # Automatic template specialization, defaults, keyword renaming, and
         # return policy remain on the same lambda-emission path.

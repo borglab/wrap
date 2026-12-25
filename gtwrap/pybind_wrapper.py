@@ -19,6 +19,7 @@ from typing import List
 import gtwrap.interface_parser as parser
 import gtwrap.template_instantiator as instantiator
 from gtwrap.interface_parser.function import ArgumentList
+from gtwrap.interface_parser.tokens import BASIC_TYPE_NAMES
 from gtwrap.xml_parser.xml_parser import XMLDocParser
 
 
@@ -163,14 +164,18 @@ void bind_variable(pybind11::module_& module, const char* name,
         than whatever the C++ callable returns. A deduced return type can be a
         view, such as an Eigen block, which pybind11 exposes without keeping
         its owner alive.
+
+        The return type stays deduced for
+        - built-in types, which own their value. Converting `unsigned char` to
+          a declared `char` would turn an int into a str in Python.
+        - types with a reference anywhere in them. Converting `pair<int, T>` to
+          a declared `pair<int, const T&>` would refer to a destroyed `T`.
         """
-        return_type = callable_.return_type
-        returned = getattr(return_type, 'type1', None)
-        if (not getattr(callable_, 'force_pybind_lambda', False)
-                or return_type.is_void()
-                or getattr(returned, 'is_ref', False)):
+        declared = callable_.return_type.to_cpp()
+        if (not callable_.force_pybind_lambda or declared in BASIC_TYPE_NAMES
+                or '&' in declared):
             return ''
-        return f' -> {return_type.to_cpp()}'
+        return f' -> {declared}'
 
     @staticmethod
     def _full_signature_cast(cpp_target,
@@ -355,8 +360,9 @@ void bind_variable(pybind11::module_& module, const char* name,
 
         # For methods returning const T&, use reference_internal policy
         # to avoid unnecessary copies and keep the returned reference alive.
+        # A pair with a reference in it is itself returned by value.
         if return_ref and return_const and is_method:
-            lambda_ret = ' -> const auto&'
+            lambda_ret = '' if method.return_type.type2 else ' -> const auto&'
             ref_policy = ', py::return_value_policy::reference_internal'
         else:
             lambda_ret = self._adapter_return(method)
@@ -745,14 +751,14 @@ void bind_variable(pybind11::module_& module, const char* name,
                                      function_name=cpp_method,
                                      args_names=', '.join(args_names),
                                  ))
-                callable_binding = ('[]({args_signature}){lambda_ret}{{'
-                                    '{function_call}'
-                                    '}}'.format(
-                                        args_signature=args_signature,
-                                        lambda_ret=self._adapter_return(
-                                            function),
-                                        function_call=function_call,
-                                    ))
+                callable_binding = (
+                    '[]({args_signature}){lambda_ret}{{'
+                    '{function_call}'
+                    '}}'.format(
+                        args_signature=args_signature,
+                        lambda_ret=self._adapter_return(function),
+                        function_call=function_call,
+                    ))
             else:
                 cpp_target = f'&{caller}{cpp_method}'
                 callable_binding = self._full_signature_cast(
