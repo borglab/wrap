@@ -436,9 +436,15 @@ class XMLDocParser:
 
     @classmethod
     def _text(cls, element: ET.Element) -> str:
-        """Get the text of an element and its children, with all spaces."""
+        """
+        Get the text of an element and its children, with all spaces.
+        Parameters and return values are left out, they have their own sections.
+        """
         if element.tag == 'sp':  # A space in a code block
             return ' '
+        if element.tag == 'parameterlist' or (element.tag == 'simplesect' and
+                                              element.get('kind') == 'return'):
+            return ''
         return (element.text or '') + ''.join(
             cls._text(child) + (child.tail or '') for child in element)
 
@@ -477,14 +483,11 @@ class XMLDocParser:
         # Add the detailed description. This includes the parameter list and the return value.
         if detailed_description is not None:
             detailed_content = ""
-            # Add non-parameter detailed description paragraphs
+            # Add detailed description paragraphs. Without an empty line in
+            # between, the last one also contains the parameters.
             has_detailed_para = False
             for element in list(detailed_description):
-                # Check if it's a para AND doesn't contain a parameterlist or simplesect (handle those separately)
-                if element.tag == "para" and not element.findall(
-                        ".//parameterlist") and not element.findall(
-                            ".//simplesect[@kind='return']"
-                        ):  # Check simplesect kind
+                if element.tag == "para":
                     para_text = self._text(element).strip()
                     if para_text:
                         detailed_content += para_text + " "

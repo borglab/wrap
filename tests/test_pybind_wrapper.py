@@ -653,6 +653,22 @@ namespace py = pybind11;
             'Args:\nj: the Key j in int j; here\n\n'
             'Returns: the Key j in int j; here')
 
+    def test_docstring_keeps_description(self):
+        """Doxygen puts parameters in the paragraph of the text before them."""
+        member = ET.fromstring(
+            '<memberdef><detaileddescription><para>Get a value. '
+            '<parameterlist kind="param"><parameteritem>'
+            '<parameternamelist><parametername>j</parametername>'
+            '</parameternamelist><parameterdescription><para>The key.</para>'
+            '</parameterdescription></parameteritem></parameterlist>'
+            '<simplesect kind="return"><para>The value.</para></simplesect>'
+            '</para></detaileddescription></memberdef>')
+
+        self.assertEqual(
+            XMLDocParser().get_formatted_docstring(member, []),
+            'Get a value.\n\nArgs:\nj: The key.\n\n'
+            'Returns: The value.')
+
     def test_const_ref_return_policy(self):
         """Test that methods returning const T& emit reference_internal policy.
 
