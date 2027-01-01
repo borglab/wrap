@@ -52,6 +52,7 @@ pybind11::arg py_arg(const char* name) {
     CONTAINER_SUPPORT = """
 #include <algorithm>
 #include <iterator>
+#include <stdexcept>
 
 namespace gtwrap {
 namespace internal {
@@ -77,6 +78,32 @@ auto container_contains(Container& container, const Key& key, int)
 template <typename Container, typename Key>
 bool container_contains(Container& container, const Key& key, long) {
   return std::find(container.begin(), container.end(), key) != container.end();
+}
+
+// Python counts negative indices from the end.
+inline size_t container_index(pybind11::ssize_t index, size_t size) {
+  if (index < 0) index += static_cast<pybind11::ssize_t>(size);
+  if (index < 0 || static_cast<size_t>(index) >= size) {
+    throw pybind11::index_error("index out of range");
+  }
+  return static_cast<size_t>(index);
+}
+
+// This copy stays valid if the container changes. Because it's const, pybind11
+// makes an array read-only. Otherwise, a change of it would get lost silently.
+template <typename Element>
+const Element container_element(const Element& element) {
+  return element;
+}
+
+// Python's iterator for sequences calls __getitem__. Unlike a C++ iterator, it
+// stays valid if the loop changes the container.
+template <typename Container>
+auto container_iterator(pybind11::handle self)
+    -> decltype(pybind11::make_iterator(std::declval<Container&>())) {
+  using Iterator =
+      decltype(pybind11::make_iterator(std::declval<Container&>()));
+  return pybind11::reinterpret_steal<Iterator>(PySeqIter_New(self.ptr()));
 }
 
 }  // namespace internal
@@ -128,8 +155,6 @@ void bind_variable(pybind11::module_& module, const char* name,
         self.python_keywords = keyword.kwlist
         self.xml_source = xml_source
         self.xml_parser = XMLDocParser()
-
-        self.dunder_methods = ('len', 'contains', 'iter')
 
         # amount of indentation to add before each function/method declaration.
         self.method_indent = '\n' + (' ' * 8)
@@ -301,6 +326,7 @@ void bind_variable(pybind11::module_& module, const char* name,
     def _wrap_dunder(self,
                      method,
                      cpp_class,
+                     container,
                      prefix,
                      suffix,
                      method_suffix=""):
@@ -313,32 +339,54 @@ void bind_variable(pybind11::module_& module, const char* name,
         - __contains__(T x)
         - __len__()
         - __iter__()
+        - __getitem__(size_t i), for a sequence
+        - __getitem__(T key), for a map
+
+        If the class has `__getitem__`, `container` is "sequence" or "map".
         """
         py_method = method.name + method_suffix
         args_names = method.args.names()
         py_args_names = self._py_args_names(method.args)
         args_signature_with_names = self._method_args_signature(method.args)
+        self_signature = f"{cpp_class}* self"
+        returns = ' -> decltype(auto)' if method.name == 'getitem' else ''
 
         if method.name == 'len':
             function_call = "return gtwrap::internal::container_size(*self, 0);"
         elif method.name == 'contains':
             function_call = f"return gtwrap::internal::container_contains(*self, {args_names[0]}, 0);"
+        elif method.name == 'iter' and container == 'sequence':
+            self_signature = "py::handle self"
+            function_call = f"return gtwrap::internal::container_iterator<{cpp_class}>(self);"
         elif method.name == 'iter':
-            function_call = "return py::make_iterator(self->begin(), self->end());"
+            make_iterator = 'make_key_iterator' if container == 'map' else 'make_iterator'
+            function_call = f"return py::{make_iterator}(self->begin(), self->end());"
             # The iterator points into the container. Without this, the container
             # in `for key in graph.keys()` is gone when the loop starts.
             py_args_names += ', py::keep_alive<0, 1>()'
+        elif method.name == 'getitem' and container == 'sequence':
+            args_signature_with_names = f"py::ssize_t {args_names[0]}"
+            function_call = f"return gtwrap::internal::container_element(self->at(gtwrap::internal::container_index({args_names[0]}, self->size())));"
+        elif method.name == 'getitem':
+            function_call = (
+                f"try {{return gtwrap::internal::container_element(self->at({args_names[0]}));}} "
+                "catch (const std::out_of_range& e) {throw py::key_error(e.what());}"
+            )
+        else:
+            raise ValueError(
+                f"Cannot wrap __{py_method}__ of class {cpp_class}.")
 
         ret = ('{prefix}.def("__{py_method}__",'
-               '[]({self}{opt_comma}{args_signature_with_names}){{'
+               '[]({self}{opt_comma}{args_signature_with_names}){returns}{{'
                '{function_call}'
                '}}'
                '{py_args_names}){suffix}'.format(
                    prefix=prefix,
                    py_method=py_method,
-                   self=f"{cpp_class}* self",
+                   self=self_signature,
                    opt_comma=', ' if args_names else '',
                    args_signature_with_names=args_signature_with_names,
+                   returns=returns,
                    function_call=function_call,
                    py_args_names=py_args_names,
                    suffix=suffix,
@@ -474,10 +522,18 @@ void bind_variable(pybind11::module_& module, const char* name,
                             cpp_class,
                             prefix='\n' + ' ' * 8,
                             suffix=''):
+        container = ""
+        for method in methods:
+            if method.name == 'getitem':
+                # An index is a `size_t`. Keys have their own type.
+                container = ('sequence' if method.args.to_cpp() == ['size_t']
+                             else 'map')
+
         res = ""
         for method in methods:
             res += self._wrap_dunder(method=method,
                                      cpp_class=cpp_class,
+                                     container=container,
                                      prefix=prefix,
                                      suffix=suffix)
 

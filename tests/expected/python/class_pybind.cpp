@@ -26,6 +26,7 @@ pybind11::arg py_arg(const char* name) {
 
 #include <algorithm>
 #include <iterator>
+#include <stdexcept>
 
 namespace gtwrap {
 namespace internal {
@@ -51,6 +52,32 @@ auto container_contains(Container& container, const Key& key, int)
 template <typename Container, typename Key>
 bool container_contains(Container& container, const Key& key, long) {
   return std::find(container.begin(), container.end(), key) != container.end();
+}
+
+// Python counts negative indices from the end.
+inline size_t container_index(pybind11::ssize_t index, size_t size) {
+  if (index < 0) index += static_cast<pybind11::ssize_t>(size);
+  if (index < 0 || static_cast<size_t>(index) >= size) {
+    throw pybind11::index_error("index out of range");
+  }
+  return static_cast<size_t>(index);
+}
+
+// This copy stays valid if the container changes. Because it's const, pybind11
+// makes an array read-only. Otherwise, a change of it would get lost silently.
+template <typename Element>
+const Element container_element(const Element& element) {
+  return element;
+}
+
+// Python's iterator for sequences calls __getitem__. Unlike a C++ iterator, it
+// stays valid if the loop changes the container.
+template <typename Container>
+auto container_iterator(pybind11::handle self)
+    -> decltype(pybind11::make_iterator(std::declval<Container&>())) {
+  using Iterator =
+      decltype(pybind11::make_iterator(std::declval<Container&>()));
+  return pybind11::reinterpret_steal<Iterator>(PySeqIter_New(self.ptr()));
 }
 
 }  // namespace internal
