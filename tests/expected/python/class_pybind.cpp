@@ -24,6 +24,38 @@ pybind11::arg py_arg(const char* name) {
 }  // namespace internal
 }  // namespace gtwrap
 
+#include <algorithm>
+#include <iterator>
+
+namespace gtwrap {
+namespace internal {
+
+// Most containers know their size. The others have to count.
+template <typename Container>
+auto container_size(Container& container, int) -> decltype(container.size()) {
+  return container.size();
+}
+
+template <typename Container>
+size_t container_size(Container& container, long) {
+  return std::distance(container.begin(), container.end());
+}
+
+// Sets and maps have their own find(), which is faster than std::find().
+template <typename Container, typename Key>
+auto container_contains(Container& container, const Key& key, int)
+    -> decltype(container.find(key) != container.end()) {
+  return container.find(key) != container.end();
+}
+
+template <typename Container, typename Key>
+bool container_contains(Container& container, const Key& key, long) {
+  return std::find(container.begin(), container.end(), key) != container.end();
+}
+
+}  // namespace internal
+}  // namespace gtwrap
+
 
 
 
@@ -153,8 +185,8 @@ void gtwrap_bind_class_py(py::module_ &m_) {
     auto gtwrap_class_m__FastSet = py::reinterpret_borrow<py::class_<FastSet, std::shared_ptr<FastSet>>>(m_.attr("FastSet"));
     gtwrap_class_m__FastSet
         .def(py::init<>())
-        .def("__len__",[](FastSet* self){return std::distance(self->begin(), self->end());})
-        .def("__contains__",[](FastSet* self, size_t key){return std::find(self->begin(), self->end(), key) != self->end();}, gtwrap::internal::py_arg<size_t>("key"))
+        .def("__len__",[](FastSet* self){return gtwrap::internal::container_size(*self, 0);})
+        .def("__contains__",[](FastSet* self, size_t key){return gtwrap::internal::container_contains(*self, key, 0);}, gtwrap::internal::py_arg<size_t>("key"))
         .def("__iter__",[](FastSet* self){return py::make_iterator(self->begin(), self->end());}, py::keep_alive<0, 1>());
 
     auto gtwrap_class_m__HessianFactor = py::reinterpret_borrow<py::class_<HessianFactor, gtsam::GaussianFactor, std::shared_ptr<HessianFactor>>>(m_.attr("HessianFactor"));
