@@ -375,9 +375,10 @@ void bind_variable(pybind11::module_& module, const char* name,
         # and " with \" so that the docstring can be put into a C++ string on a single line.
         docstring = (', "' + repr(
             self.xml_parser.extract_docstring(
-                self.xml_source, cpp_class, cpp_method,
-                method.args.names()))[1:-1].replace('"', r'\"') + '"'
-                     if self.xml_source != "" else "")
+                self.xml_source, cpp_class, cpp_method, method.args.names(),
+                method.args.to_cpp(),
+                bool(getattr(method, 'is_const', False))))[1:-1].replace(
+                    '"', r'\"') + '"' if self.xml_source != "" else "")
 
         requires_lambda = (method.force_pybind_lambda
                            or self._is_specialized_callable(method)

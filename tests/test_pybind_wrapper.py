@@ -702,12 +702,17 @@ namespace py = pybind11;
                         top_module_namespaces=[''],
                         module_template=self.MINIMAL_MODULE_TEMPLATE,
                         xml_source=folder)
-                    content = wrapper.wrap_file(
-                        class_template + 'class Box { ' + method_template +
-                        'double at(double key) const; };',
-                        module_name='docstring_py')
-                    self.assertIn('py_arg<double>("key"), "")', content)
-                    self.assertNotIn('Read int.', content)
+                    for key, docstring in (
+                        ('double', ', "Read double."'),
+                        ('Key', ', ""'),  # Could be both
+                    ):
+                        content = wrapper.wrap_file(
+                            class_template + 'class Box { ' + method_template +
+                            f'double at({key} key) const; }};',
+                            module_name='docstring_py')
+                        self.assertIn(f'py_arg<{key}>("key"){docstring})',
+                                      content)
+                        self.assertNotIn('Read int.', content)
 
     def test_docstring_keeps_spaces(self):
         """Code and links in the documentation keep the spaces around them."""
