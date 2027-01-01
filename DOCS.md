@@ -353,6 +353,40 @@ generated-code compilation error. Unknown annotations and annotations on
 constructors, properties, classes, enums, or other unsupported declarations are
 parser errors.
 
+## Long Calls and Python Threads
+
+While a call into C++ runs, all other Python threads have to wait for Python's
+global interpreter lock (GIL). Add `@release_gil` to a constructor, method,
+static method, or global function that can take long, so that they can run in
+the meantime:
+
+```cpp
+class Optimizer {
+  @release_gil
+  Optimizer(const Graph& graph);
+
+  @release_gil
+  Values optimize() const;
+};
+```
+
+The binding then gets `py::call_guard<py::gil_scoped_release>()`. pybind11
+still holds the lock while it converts the arguments and the result, and takes
+it again whenever C++ calls a Python function through a `std::function`.
+
+Place the annotation like `@pybind_lambda`. The two can be combined in any
+order. `@release_gil` has no effect on `print`, which writes to Python's
+`sys.stdout`, on serialization, and in MATLAB.
+
+Use it only for a callable that
+
+- doesn't work with Python objects itself;
+- usually takes a millisecond or longer, and calls few Python functions. If
+  another thread runs Python code, it can take 5 ms
+  (`sys.getswitchinterval()`) each time to get the lock back; and
+- may run while other threads use the same C++ objects. The lock no longer
+  prevents that, so the Python code has to.
+
 ### TODO
 - Handle `gtsam::Rot3M` conversions to quaternions.
 - Parse return of const ref arguments.
