@@ -44,6 +44,21 @@ class TestDocstrings(unittest.TestCase):
                                     folder.name,
                                     xml_source=str(xml_source)).shapes
 
+    def test_class(self):
+        """Classes have docstrings, also typedefs and specializations."""
+        self.assertEqual(self.module.Solid.__doc__, 'Something with a weight.')
+        self.assertEqual(
+            self.module.IntBox.__doc__, 'A box.\n\n'
+            'It has\n- a size, and\n- a parent.\n\n'
+            'Note: The size can be any number.')
+        self.assertEqual(self.module.StackVectorint.__doc__,
+                         'A stack of boxes.')
+
+    def test_constructor(self):
+        """The copy constructor has no text, because the C++ code has none."""
+        self.assertEqual(overloads(self.module.IntBox.__init__),
+                         ['Create a box.', 'Create a box for a text.', ''])
+
     def test_overloads(self):
         """The types of the arguments select the text."""
         self.assertEqual(overloads(self.module.IntBox.set),
@@ -68,6 +83,24 @@ class TestDocstrings(unittest.TestCase):
         """The template itself is only declared."""
         self.assertEqual(overloads(self.module.StackVectorint.count),
                          ['Count the boxes.'])
+
+    def test_function(self):
+        """Functions in a namespace have docstrings."""
+        self.assertEqual(overloads(self.module.countSides),
+                         ['Count the sides of a box.'])
+
+    def test_attribute(self):
+        """Attributes have docstrings."""
+        self.assertEqual(self.module.Solid.weight.__doc__, 'In kilograms.')
+
+    def test_enum(self):
+        """Enums and their values have docstrings."""
+        self.assertEqual(
+            self.module.Color.__doc__, 'The color of a shape.\n\n'
+            'Members:\n\n  Red : Like a tomato.\n\n  Green')
+        self.assertEqual(
+            self.module.IntBox.Side.__doc__, 'A side of the box.\n\n'
+            'Members:\n\n  Left : The left one.\n\n  Right')
 
 
 if __name__ == '__main__':

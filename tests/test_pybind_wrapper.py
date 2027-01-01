@@ -704,7 +704,7 @@ namespace py = pybind11;
                         xml_source=folder)
                     for key, docstring in (
                         ('double', ', "Read double."'),
-                        ('Key', ', ""'),  # Could be both
+                        ('Key', ''),  # Could be both
                     ):
                         content = wrapper.wrap_file(
                             class_template + 'class Box { ' + method_template +

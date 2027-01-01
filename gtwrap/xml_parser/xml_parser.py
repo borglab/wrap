@@ -213,6 +213,11 @@ class XMLDocParser:
                 fixed_words += sum(word not in template_params
                                    for word in re.findall(r"\w+", param_type))
 
+            # Doxygen doesn't list the copy constructor that C++ adds.
+            if (function.findtext("name") == class_name == arg_type !=
+                    param_type):
+                return None
+
         return (similar_types, same_types, same_names, fixed_words,
                 -len(omitted), is_const == (function.get("const") == "yes"),
                 function.find("templateparamlist") is None)
@@ -226,12 +231,12 @@ class XMLDocParser:
                           is_const: bool = False):
         """
         Extract the docstrings for a C++ class's method from the Doxygen-generated XML.
-        Also searches the base classes.
+        Also searches the base classes, and works for a function in a namespace.
 
         Args:
             xml_folder (str): The path to the folder that contains all of the Doxygen-generated XML.
             cpp_class (str): The name of the C++ class or namespace that contains the function whose docstring is to be extracted.
-            cpp_method (str): The name of the C++ method whose docstring is to be extracted.
+            cpp_method (str): The name of the C++ method whose docstring is to be extracted. Empty for a constructor.
             method_args_names (list): A list of the names of the cpp_method's parameters.
             method_args_types (list): Their types. They select the overload.
             is_const (bool): Whether the method is const.
@@ -241,9 +246,12 @@ class XMLDocParser:
 
         name, template_args = self._split_template(cpp_method)
         args_types = method_args_types or [""] * len(method_args_names)
+        compounds = self._with_bases(xml_folder, cpp_class)
+        if not name and compounds:
+            compounds = compounds[:1]
+            name = self._class_name(compounds[0])
         fits = []
-        for position, compound in enumerate(
-                self._with_bases(xml_folder, cpp_class)):
+        for position, compound in enumerate(compounds):
             for function in compound.findall(
                     "sectiondef/memberdef[@kind='function']"
                     f"[name='{name}']"):
@@ -278,6 +286,36 @@ class XMLDocParser:
         return self.get_formatted_docstring(function,
                                             params[len(args_names):],
                                             dict(zip(params, args_names)))
+
+    def extract_class_docstring(self, xml_folder: str, cpp_class: str) -> str:
+        """Extract the docstring of a class."""
+        compound, _ = self._find_class(xml_folder, cpp_class)
+        return ("" if compound is None else self.get_formatted_docstring(
+            compound, []))
+
+    def extract_variable_docstring(self, xml_folder: str, cpp_class: str,
+                                   name: str) -> str:
+        """Extract the docstring of a member variable of a class or its bases."""
+        for compound in self._with_bases(xml_folder, cpp_class):
+            variable = compound.find(
+                f"sectiondef/memberdef[@kind='variable'][name='{name}']")
+            if variable is not None:
+                return self.get_formatted_docstring(variable, [])
+        return ""
+
+    def extract_enum_docstring(self,
+                               xml_folder: str,
+                               cpp_enum: str,
+                               enumerator: str = "") -> str:
+        """Extract the docstring of an enum or one of its values."""
+        scope, _, name = cpp_enum.rpartition("::")
+        path = f"sectiondef/memberdef[@kind='enum'][name='{name}']"
+        if enumerator:
+            path += f"/enumvalue[name='{enumerator}']"
+        compound, _ = self._find_class(xml_folder, scope)
+        element = None if compound is None else compound.find(path)
+        return ("" if element is None else self.get_formatted_docstring(
+            element, []))
 
     @classmethod
     def _text(cls, element: ET.Element) -> str:
