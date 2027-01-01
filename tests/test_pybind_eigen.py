@@ -180,6 +180,19 @@ class TestPybindEigen(unittest.TestCase):
                         self.assert_same(lambda module: getattr(
                             getattr(module, name)(values), method)())
 
+    def test_explicit_return_policies(self):
+        values = np.arange(6.0).reshape(2, 3)
+
+        def extract(module, method):
+            holder = module.MatrixXX(values)
+            result = getattr(module, method)(holder)
+            np.testing.assert_array_equal(result, values)
+            return holder.value().shape, result.flags.owndata
+
+        for method in ('move_reference', 'move_pointer', 'take_reference'):
+            with self.subTest(method=method):
+                self.assert_same(lambda module: extract(module, method))
+
     def test_shared_memory(self):
         """Views and members share their numbers with C++, results don't."""
 

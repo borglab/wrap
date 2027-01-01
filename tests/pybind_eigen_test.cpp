@@ -80,6 +80,16 @@ PYBIND11_MODULE(GTWRAP_TEST_MODULE, m) {
   bind<RowMajorXX>(m, "RowMajorXX");
   bind<Eigen::Vector3f>(m, "Vector3f");  // not in the list above
 
+  using Matrix = Eigen::MatrixXd;
+  using Box = Holder<Matrix>;
+  m.def("move_reference", [](Box& box) -> Matrix& { return box.value; },
+        py::return_value_policy::move);
+  m.def("move_pointer", [](Box& box) { return &box.value; },
+        py::return_value_policy::move);
+  m.def("take_reference", [](const Box& box) -> Matrix& {
+    return *new Matrix(box.value);
+  }, py::return_value_policy::take_ownership);
+
   // The first overload that fits has to be the same one.
   m.def("overload", [](const Eigen::Vector3d&) { return "Vector3"; });
   m.def("overload", [](const Eigen::VectorXd&) { return "VectorX"; });

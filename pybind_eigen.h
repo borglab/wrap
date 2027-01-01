@@ -189,6 +189,10 @@ struct DirectEigenCaster {
   static handle castReference(CType& result, return_value_policy policy,
                               handle parent) {
     switch (policy) {
+      case return_value_policy::take_ownership:
+        return eigen_encapsulate<props>(&result);
+      case return_value_policy::move:
+        return eigen_encapsulate<props>(new CType(std::move(result)));
       case return_value_policy::reference:
         return viewOf(result, none());
       case return_value_policy::reference_internal:
