@@ -287,11 +287,18 @@ class XMLDocParser:
         """
         if element.tag == 'sp':  # A space in a code block
             return ' '
-        if element.tag == 'parameterlist' or (element.tag == 'simplesect' and
-                                              element.get('kind') == 'return'):
+        kind = element.get('kind', '')
+        if element.tag == 'parameterlist' or (element.tag == 'simplesect'
+                                              and kind == 'return'):
             return ''
-        return (element.text or '') + ''.join(
+        if element.tag in ('itemizedlist', 'orderedlist'):
+            return ''.join(f'\n- {cls._text(item).strip()}'
+                           for item in element) + '\n'
+        text = (element.text or '') + ''.join(
             cls._text(child) + (child.tail or '') for child in element)
+        if element.tag == 'simplesect' and kind != 'par':  # Such as a note
+            return f'{kind.capitalize()}: {text.strip()}'
+        return text
 
     def get_formatted_docstring(self,
                                 member_def: 'ET.Element',
@@ -335,10 +342,10 @@ class XMLDocParser:
             # between, the last one also contains the parameters.
             has_detailed_para = False
             for element in list(detailed_description):
-                if element.tag == "para":
+                if element.tag == "para" or element.tag.startswith("sect"):
                     para_text = self._text(element).strip()
                     if para_text:
-                        detailed_content += para_text + " "
+                        detailed_content += para_text + "\n\n"
                         has_detailed_para = True
 
             if has_detailed_para:

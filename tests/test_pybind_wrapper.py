@@ -752,6 +752,19 @@ namespace py = pybind11;
             'Get a value.\n\nArgs:\nj: The key.\n\n'
             'Returns: The value.')
 
+    def test_docstring_keeps_layout(self):
+        """Paragraphs, lists and notes don't end up on the same line."""
+        member = ET.fromstring(
+            '<memberdef><detaileddescription><para>First.</para>'
+            '<para>Second:<itemizedlist>\n<listitem><para>one</para>\n'
+            '</listitem><listitem><para>two</para>\n</listitem>'
+            '</itemizedlist>\n</para>'
+            '<para><simplesect kind="note"><para>Third. </para>'
+            '</simplesect></para></detaileddescription></memberdef>')
+
+        self.assertEqual(XMLDocParser().get_formatted_docstring(member, []),
+                         'First.\n\nSecond:\n- one\n- two\n\nNote: Third.')
+
     def test_const_ref_return_policy(self):
         """Test that methods returning const T& emit reference_internal policy.
 
