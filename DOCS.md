@@ -262,6 +262,28 @@ A name that is a Python keyword gets an underscore in Python, e.g. `lambda_` or 
          part of a container (such as `noiseModel`). This version does not require a publicly
          accessible default constructor.
 
+    - To share polymorphic exports across Python extensions, append these
+      arguments to the producing `pybind_wrap` call after the serialization flag:
+
+      ```cmake
+      BOOST_EXPORTS_FROM "${CMAKE_CURRENT_SOURCE_DIR}/model.i"
+      BOOST_EXPORT_NAMESPACE example::model
+      ```
+
+      Use the same interface path as in the input list. With serialization enabled,
+      wrap emits `model_boost_keys.h` and `model_boost_implement.h` beside
+      `model.cpp` for the serializable types in that namespace and its children.
+      The producer includes the implementation automatically. Other exports stay local.
+
+      Include the type definitions and key header before instantiating serialization
+      in each affected translation unit. In one source per additional extension
+      needing its own registrations, include the implementation header after the
+      archive headers. It includes the keys too. Guard these includes when Boost
+      is optional. Add a build dependency on `pybind_wrap_<producer module name>`
+      and put the producer's binary directory on the consumer's private include path.
+      These headers register types only. The existing archive and pickle code still
+      runs in each extension.
+
 - Forward declarations and class definitions for **Pybind**:
     - Need to specify the base class (both this forward class and base class are declared in an external Pybind header)
     - This is so that Pybind can generate proper inheritance.
