@@ -16,7 +16,6 @@ import pickle
 import sys
 import tempfile
 import unittest
-from pathlib import Path
 
 sys.path.append(osp.dirname(osp.dirname(osp.abspath(__file__))))
 
@@ -31,10 +30,6 @@ class TestPickling(unittest.TestCase):
         # pylint: disable=consider-using-with
         folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         cls.addClassCleanup(folder.cleanup)
-        # Makes the test independent of Boost
-        header = Path(folder.name) / 'boost' / 'serialization' / 'export.hpp'
-        header.parent.mkdir(parents=True)
-        header.write_text('#define BOOST_CLASS_EXPORT(type)\n')
         cls.module = compile_module('pickling.i',
                                     folder.name,
                                     use_boost_serialization=True).pickling
