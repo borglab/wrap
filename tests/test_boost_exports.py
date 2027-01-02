@@ -1,8 +1,35 @@
 """Private, per-extension Boost registrations from a single interface."""
+import os
 from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
 import unittest
 
 from gtwrap.pybind_wrapper import PybindWrapper
+
+# Only generates the code, so this needs neither pybind11 nor Boost.
+CMAKE_LISTS = """
+cmake_minimum_required(VERSION 3.22)
+project(example CXX)
+set(CMAKE_MODULE_PATH ${WRAP}/cmake)
+set(PYBIND_WRAP_SCRIPT ${WRAP}/scripts/pybind_wrap.py)
+include(PybindWrap)
+set(PYTHON_EXECUTABLE ${PYTHON})
+function(pybind11_add_module target sources)
+  add_library(${target} OBJECT ${sources})
+endfunction()
+foreach(interface main model)
+  file(WRITE ${CMAKE_BINARY_DIR}/example/preamble/${interface}.h "")
+  file(WRITE ${CMAKE_BINARY_DIR}/example/specializations/${interface}.h "")
+endforeach()
+set(main ${CMAKE_SOURCE_DIR}/main.i)
+set(model ${CMAKE_SOURCE_DIR}/model.i)
+pybind_wrap(example_py "${main};${model}" main.cpp example "" ""
+            ${WRAP}/tests/pybind_wrapper.tpl "" "" ON
+            BOOST_EXPORTS_FROM ${model} BOOST_EXPORT_NAMESPACE example::model)
+"""
 
 
 class TestBoostExports(unittest.TestCase):
@@ -61,3 +88,33 @@ class Other { void serializable() const; };
             self.generate('example::')
         with self.assertRaisesRegex(ValueError, 'serialization enabled'):
             PybindWrapper('example', boost_export_namespace='example')
+
+    @unittest.skipUnless(shutil.which('cmake') and shutil.which('make'),
+                         'needs CMake and make')
+    def test_make_keeps_unchanged_headers(self):
+        """With a new time, every file that includes them would recompile."""
+        with tempfile.TemporaryDirectory() as folder:
+            source, build = Path(folder), Path(folder) / 'build'
+            (source / 'CMakeLists.txt').write_text(CMAKE_LISTS)
+            (source / 'main.i').write_text('class Main {};')
+            (source / 'model.i').write_text(self.interface)
+
+            def cmake(*args):
+                subprocess.run(['cmake', *map(str, args)], check=True,
+                               stdout=subprocess.DEVNULL)
+
+            cmake('-G', 'Unix Makefiles', '-S', source, '-B', build,
+                  f'-DWRAP={Path(__file__).resolve().parents[1]}',
+                  f'-DPYTHON={sys.executable}')
+            cmake('--build', build, '--target', 'pybind_wrap_example')
+
+            # Let the outputs look older than model.i and generate them again.
+            outputs = [build / name for name in (
+                'model.cpp', 'model_boost_keys.h', 'model_boost_implement.h')]
+            old = 1_000_000_000
+            for output in outputs:
+                os.utime(output, (old, old))
+            cmake('--build', build, '--target', 'pybind_wrap_example')
+            times = [output.stat().st_mtime for output in outputs]
+            self.assertGreater(times[0], old)
+            self.assertEqual(times[1:], [old, old])
