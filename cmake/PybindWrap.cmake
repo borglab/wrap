@@ -106,7 +106,8 @@ function(
     # https://stackoverflow.com/questions/40032593/cmake-does-not-rebuild-dependent-after-prerequisite-changes
     _gtwrap_boost_exports("${interface_file}")
     add_custom_command(
-      OUTPUT ${cpp_file} ${export_outputs}
+      OUTPUT ${cpp_file}
+      BYPRODUCTS ${export_outputs}
       COMMAND
         ${CMAKE_COMMAND} -E env
         "PYTHONPATH=${GTWRAP_PACKAGE_DIR}${GTWRAP_PATH_SEPARATOR}$ENV{PYTHONPATH}"
@@ -127,7 +128,8 @@ function(
 
   _gtwrap_boost_exports("${main_interface}")
   add_custom_command(
-    OUTPUT ${main_cpp_file} ${export_outputs}
+    OUTPUT ${main_cpp_file}
+    BYPRODUCTS ${export_outputs}
     COMMAND
       ${CMAKE_COMMAND} -E env
       "PYTHONPATH=${GTWRAP_PACKAGE_DIR}${GTWRAP_PATH_SEPARATOR}$ENV{PYTHONPATH}"
