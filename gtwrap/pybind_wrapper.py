@@ -260,6 +260,19 @@ inline void disable_inherited_pickle(pybind11::handle module,
         return f' -> {declared}'
 
     @staticmethod
+    def _call_guard(callable_):
+        """
+        Let other Python threads run during a call of a `@release_gil` callable.
+        pybind11 converts the arguments before that, and the result afterwards.
+        """
+        # This method writes to Python's sys.stdout.
+        is_print = (isinstance(callable_, parser.Method)
+                    and callable_.name == 'print')
+        if not callable_.release_gil or is_print:
+            return ''
+        return ', py::call_guard<py::gil_scoped_release>()'
+
+    @staticmethod
     def _full_signature_cast(cpp_target,
                              return_type,
                              args,
@@ -279,8 +292,10 @@ inline void disable_inherited_pickle(pybind11::handle module,
         """Wrap the constructors."""
         res = ""
         for ctor in my_class.ctors:
-            res += (self.method_indent + '.def(py::init<{args_cpp_types}>()'
+            res += (self.method_indent +
+                    '.def(py::init<{args_cpp_types}>(){call_guard}'
                     '{py_args_names})'.format(
+                        call_guard=self._call_guard(ctor),
                         args_cpp_types=", ".join(ctor.args.to_cpp()),
                         py_args_names=self._py_args_names(ctor.args),
                     ))
@@ -520,12 +535,13 @@ inline void disable_inherited_pickle(pybind11::handle module,
                 and bool(getattr(method, 'is_const', False)),
             )
 
-        result = ('{prefix}.{cdef}("{py_method}",{callable_binding}'
+        result = ('{prefix}.{cdef}("{py_method}",{callable_binding}{call_guard}'
                   '{ref_policy}{py_args_names}{docstring}){suffix}'.format(
                       prefix=prefix,
                       cdef="def_static" if is_static else "def",
                       py_method=py_method,
                       callable_binding=callable_binding,
+                      call_guard=self._call_guard(method),
                       ref_policy=ref_policy,
                       py_args_names=py_args_names,
                       docstring=docstring,
@@ -898,11 +914,12 @@ inline void disable_inherited_pickle(pybind11::handle module,
                     cpp_target, function.return_type, function.args)
 
             ret = ('{prefix}.{cdef}("{function_name}",{callable_binding}'
-                   '{py_args_names}){suffix}'.format(
+                   '{call_guard}{py_args_names}){suffix}'.format(
                        prefix=prefix,
                        cdef="def_static" if is_static else "def",
                        function_name=function_name,
                        callable_binding=callable_binding,
+                       call_guard=self._call_guard(function),
                        py_args_names=py_args_names,
                        suffix=suffix))
 
