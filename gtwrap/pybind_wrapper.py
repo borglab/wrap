@@ -139,6 +139,30 @@ void bind_variable(pybind11::module_& module, const char* name,
 }  // namespace gtwrap
 """
 
+    INHERITED_PICKLE_SUPPORT = """
+namespace gtwrap {
+namespace internal {
+
+// A class without serialize() inherits the pickling of its base. That would
+// only save the base, and pybind11 ends the process when it is restored.
+inline void disable_inherited_pickle(pybind11::handle module,
+                                     const char* class_name) {
+  const pybind11::object cls = module.attr(class_name);
+  if (!pybind11::hasattr(cls, "__setstate__")) return;
+  const pybind11::cpp_function error(
+      [](pybind11::handle self, const pybind11::args&) {
+        throw pybind11::type_error(std::string("cannot pickle '") +
+                                   Py_TYPE(self.ptr())->tp_name + "' object");
+      },
+      pybind11::name("__getstate__"), pybind11::is_method(cls));
+  cls.attr("__getstate__") = error;
+  cls.attr("__setstate__") = error;
+}
+
+}  // namespace internal
+}  // namespace gtwrap
+"""
+
     def __init__(self,
                  module_name,
                  top_module_namespaces='',
@@ -755,6 +779,20 @@ void bind_variable(pybind11::module_& module, const char* name,
                 class_name=instantiated_class.name,
                 wrapped_members=wrapped_members)
 
+    def disable_inherited_pickle(
+            self, instantiated_class: instantiator.InstantiatedClass):
+        """Don't let a class without `serialize()` use the one of its base."""
+        if (not self.use_boost_serialization
+                or not instantiated_class.parent_class
+                or instantiated_class.to_cpp() in self.ignore_classes
+                or any(method.name in ("serialize", "serializable")
+                       for method in instantiated_class.methods)):
+            return ""
+
+        module_var = self._gen_module_var(instantiated_class.namespaces())
+        return ('\n    gtwrap::internal::disable_inherited_pickle('
+                f'{module_var}, "{instantiated_class.name}");\n')
+
     def declare_instantiated_declaration(
             self, instantiated_decl: instantiator.InstantiatedDeclaration):
         """Register an instantiated forward declaration."""
@@ -959,6 +997,7 @@ void bind_variable(pybind11::module_& module, const char* name,
                 elif isinstance(element, instantiator.InstantiatedClass):
                     declarations += self.declare_instantiated_class(element)
                     bindings += self.bind_instantiated_class(element)
+                    bindings += self.disable_inherited_pickle(element)
 
                 elif isinstance(element, instantiator.InstantiatedDeclaration):
                     declarations += self.declare_instantiated_declaration(
@@ -1091,6 +1130,8 @@ void bind_variable(pybind11::module_& module, const char* name,
             includes += self.CONTAINER_SUPPORT
         if 'gtwrap::internal::bind_variable(' in wrapped_bindings:
             includes += self.VARIABLE_BINDING_SUPPORT
+        if 'gtwrap::internal::disable_inherited_pickle(' in wrapped_bindings:
+            includes += self.INHERITED_PICKLE_SUPPORT
 
         return self.module_template.format(
             module_def=module_def,

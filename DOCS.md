@@ -255,6 +255,9 @@ A name that is a Python keyword gets an underscore in Python, e.g. `lambda_` or 
             - Must not be an abstract base class.
             - The class must have an actual boost.serialization `serialize()` function.
 
+         In Python, the class can then be copied and pickled. Derived classes need their own
+         declaration for that. Without it, `copy` and `pickle` raise a `TypeError`.
+
        - Add `void serializable()` to a class if you only want the class to be serialized as a
          part of a container (such as `noiseModel`). This version does not require a publicly
          accessible default constructor.
