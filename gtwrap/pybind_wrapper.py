@@ -288,16 +288,38 @@ inline void disable_inherited_pickle(pybind11::handle module,
                             f'({cpp_args}){const_qualifier}')
         return f'static_cast<{pointer_type}>({cpp_target})'
 
+    def _docstring(self, extract, *args):
+        """
+        Return the last argument of a binding, which sets its docstring.
+
+        Args:
+            extract: The method of the XML parser that finds the text.
+            args: Its arguments after the XML folder.
+        """
+        text = extract(self.xml_source, *args) if self.xml_source else ""
+        # repr() replaces newlines with \n, so that the string fits on one line.
+        literal = repr(text)[1:-1].replace('"', r'\"')
+        return f', "{literal}"' if text else ""
+
+    def _callable_docstring(self, scope, cpp_name, callable_):
+        """Return the docstring argument of a method, function or constructor."""
+        return self._docstring(self.xml_parser.extract_docstring, scope,
+                               cpp_name, callable_.args.names(),
+                               callable_.args.to_cpp(),
+                               bool(getattr(callable_, "is_const", False)))
+
     def wrap_ctors(self, my_class):
         """Wrap the constructors."""
         res = ""
+        cpp_class = my_class.to_cpp()
         for ctor in my_class.ctors:
             res += (self.method_indent +
                     '.def(py::init<{args_cpp_types}>(){call_guard}'
                     '{py_args_names})'.format(
                         call_guard=self._call_guard(ctor),
                         args_cpp_types=", ".join(ctor.args.to_cpp()),
-                        py_args_names=self._py_args_names(ctor.args),
+                        py_args_names=self._py_args_names(ctor.args) +
+                        self._callable_docstring(cpp_class, "", ctor),
                     ))
         return res
 
@@ -490,15 +512,7 @@ inline void disable_inherited_pickle(pybind11::handle module,
             lambda_ret = self._adapter_return(method)
             ref_policy = ''
 
-        # Try to get the function's docstring from the Doxygen XML.
-        # If extract_docstring errors or fails to find a docstring, it just prints a warning.
-        # The incantation repr(...)[1:-1].replace('"', r'\"') replaces newlines with \n
-        # and " with \" so that the docstring can be put into a C++ string on a single line.
-        docstring = (', "' + repr(
-            self.xml_parser.extract_docstring(
-                self.xml_source, cpp_class, cpp_method,
-                method.args.names()))[1:-1].replace('"', r'\"') + '"'
-                     if self.xml_source != "" else "")
+        docstring = self._callable_docstring(cpp_class, cpp_method, method)
 
         requires_lambda = (method.force_pybind_lambda
                            or self._is_specialized_callable(method)
@@ -639,14 +653,18 @@ inline void disable_inherited_pickle(pybind11::handle module,
         """Wrap all the properties in the `cpp_class`."""
         res = ""
         for prop in properties:
+            docstring = self._docstring(
+                self.xml_parser.extract_variable_docstring, cpp_class,
+                prop.name)
             res += ('{prefix}.def_{property}("{python_name}", '
-                    '&{cpp_class}::{property_name})'.format(
+                    '&{cpp_class}::{property_name}{docstring})'.format(
                         prefix=prefix,
                         property="readonly"
                         if prop.ctype.is_const else "readwrite",
                         cpp_class=cpp_class,
                         python_name=self._python_name(prop.name),
                         property_name=prop.name,
+                        docstring=docstring,
                     ))
         return res
 
@@ -685,14 +703,21 @@ inline void disable_inherited_pickle(pybind11::handle module,
             # If class_name is provided, add that as the namespace
             cpp_class = class_name + "::" + cpp_class
 
-        res = '{prefix}py::enum_<{cpp_class}>({module}, "{enum.name}", py::arithmetic())'.format(
-            prefix=prefix, module=module, enum=enum, cpp_class=cpp_class)
+        extract = self.xml_parser.extract_enum_docstring
+        res = '{prefix}py::enum_<{cpp_class}>({module}, "{enum.name}", py::arithmetic(){docstring})'.format(
+            prefix=prefix,
+            module=module,
+            enum=enum,
+            cpp_class=cpp_class,
+            docstring=self._docstring(extract, cpp_class))
         for enumerator in enum.enumerators:
-            res += '\n{prefix}    .value("{python_name}", {cpp_class}::{enumerator.name})'.format(
+            res += '\n{prefix}    .value("{python_name}", {cpp_class}::{enumerator.name}{docstring})'.format(
                 prefix=prefix,
                 python_name=self._python_name(enumerator.name),
                 enumerator=enumerator,
-                cpp_class=cpp_class)
+                cpp_class=cpp_class,
+                docstring=self._docstring(extract, cpp_class,
+                                          enumerator.name))
         res += ";\n\n"
         return res
 
@@ -745,23 +770,28 @@ inline void disable_inherited_pickle(pybind11::handle module,
             return ""
         class_type = self._class_binding_type(instantiated_class)
         class_var = self._class_var(instantiated_class)
+        docstring = self._docstring(self.xml_parser.extract_class_docstring,
+                                    cpp_class)
 
         # Nested enums need the owning Python class object as their scope.
         if instantiated_class.enums:
             declaration = (
-                '\n    {class_type} {class_var}({module_var}, "{class_name}");'
+                '\n    {class_type} {class_var}({module_var}, "{class_name}"'
+                '{docstring});'
             ).format(class_type=class_type,
                      class_var=class_var,
                      module_var=module_var,
-                     class_name=instantiated_class.name)
+                     class_name=instantiated_class.name,
+                     docstring=docstring)
             declaration += self.wrap_enums(instantiated_class.enums,
                                            instantiated_class, class_var)
             return declaration
 
-        return ('\n    {class_type}({module_var}, "{class_name}");\n').format(
-            class_type=class_type,
-            module_var=module_var,
-            class_name=instantiated_class.name)
+        return ('\n    {class_type}({module_var}, "{class_name}"{docstring});\n'
+                ).format(class_type=class_type,
+                         module_var=module_var,
+                         class_name=instantiated_class.name,
+                         docstring=docstring)
 
     def bind_instantiated_class(
             self, instantiated_class: instantiator.InstantiatedClass):
@@ -886,7 +916,9 @@ inline void disable_inherited_pickle(pybind11::handle module,
             is_static = isinstance(function, parser.StaticMethod)
             return_void = function.return_type.is_void()
             args_names = function.args.names()
-            py_args_names = self._py_args_names(function.args)
+            py_args_names = (
+                self._py_args_names(function.args) +
+                self._callable_docstring(namespace, cpp_method, function))
             args_signature = self._method_args_signature(function.args)
 
             caller = namespace + "::"
