@@ -46,7 +46,10 @@ class TestDocstrings(unittest.TestCase):
 
     def test_class(self):
         """Classes have docstrings, also typedefs and specializations."""
-        self.assertEqual(self.module.Solid.__doc__, 'Something with a weight.')
+        # With a nonbreaking space, which must not become \xa0c in C++.
+        self.assertEqual(
+            self.module.Solid.__doc__,
+            'Something with a weight, such as a "cube" of 5\xa0cm.')
         self.assertEqual(
             self.module.IntBox.__doc__, 'A box.\n\n'
             'It has\n- a size, and\n- a parent.\n\n'

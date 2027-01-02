@@ -12,7 +12,7 @@ enum class Color {
   Green
 };
 
-/// Something with a weight.
+/// Something with a weight, such as a "cube" of 5 cm.
 struct Solid {
   double weight = 1.0;  ///< In kilograms.
 

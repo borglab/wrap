@@ -12,6 +12,7 @@ Author: Duy Nguyen Ta, Fan Jiang, Matthew Sklar, Varun Agrawal, and Frank Dellae
 
 # pylint: disable=too-many-arguments, too-many-instance-attributes, no-self-use, no-else-return, too-many-arguments, unused-format-string-argument, line-too-long, consider-using-f-string
 
+import json
 import keyword
 import re
 from pathlib import Path
@@ -305,9 +306,9 @@ inline void disable_inherited_pickle(pybind11::handle module,
             args: Its arguments after the XML folder.
         """
         text = extract(self.xml_source, *args) if self.xml_source else ""
-        # repr() replaces newlines with \n, so that the string fits on one line.
-        literal = repr(text)[1:-1].replace('"', r'\"')
-        return f', "{literal}"' if text else ""
+        # JSON strings are valid in C++. The escapes of repr() are not, because
+        # C++ would read the letters after \xa0 as more digits.
+        return f', {json.dumps(text, ensure_ascii=False)}' if text else ""
 
     def _callable_docstring(self, scope, cpp_name, callable_):
         """Return the docstring argument of a method, function or constructor."""
