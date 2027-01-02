@@ -98,6 +98,33 @@ A name that is a Python keyword gets an underscore in Python, e.g. `lambda_` or 
     - Supported operators are the intersection of those supported in C++ and in Python.
     - Operator overloading definitions have to be marked as `const` methods.
 
+- Containers (Python only)
+    - These special methods let Python code use a C++ container like its own. They call the
+      functions in the comments, which don't have to be in the interface file.
+
+    ```cpp
+    class FactorGraph {
+      __len__();                       // size() if it exists, otherwise std::distance()
+      __iter__();
+      __getitem__(size_t i);           // at(i)
+    };
+
+    class VectorValues {
+      __len__();                       // size()
+      __contains__(gtsam::Key j);      // find(j) if it exists, otherwise std::find()
+      __iter__();                      // begin() and end()
+      __getitem__(gtsam::Key j);       // at(j)
+    };
+    ```
+    - If `__getitem__` takes a `size_t`, the container is a sequence. Like in a Python list,
+      `graph[-1]` is the last element, a wrong index raises an `IndexError`, and a loop may
+      change the container.
+    - If `__getitem__` takes any other type, the container is a map. Like in a Python dictionary,
+      a loop runs over the keys, and may not add or remove any. A missing key raises a `KeyError`.
+      For that, `at()` has to throw `std::out_of_range`.
+    - `__getitem__` returns a copy of the element, and a NumPy array is read-only. If the elements
+      are shared pointers, it returns the same object as the container has.
+
 - Pointer types
     - To declare a simple/raw pointer, simply add an `@` to the class name, e.g.`Pose3@`.
     - To declare a shared pointer (e.g. `gtsam::noiseModel::Base::shared_ptr`), use an asterisk (i.e. `*`). E.g. `gtsam::noiseModel::Base*` to define the wrapping for the `Base` noise model shared pointer.
